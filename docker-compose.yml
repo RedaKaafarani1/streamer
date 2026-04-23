@@ -1,0 +1,39 @@
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1
+    restart: unless-stopped
+    ports:
+      - "8554:8554"
+      - "8889:8889"
+      - "8189:8189/udp"
+      - "9997:9997"
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+
+  # Shares mediamtx network: reaches ONVIF camera on LAN and publishes to rtsp://127.0.0.1:8554/drone
+  ffmpeg-edge:
+    image: jrottenberg/ffmpeg:6.1-ubuntu
+    restart: unless-stopped
+    network_mode: "service:mediamtx"
+    depends_on:
+      mediamtx:
+        condition: service_started
+    volumes:
+      - ./scripts/ffmpeg-edge.sh:/run-edge.sh:ro
+    environment:
+      RTSP_INPUT: ${RTSP_INPUT:?Create .env from .env.example and set RTSP_INPUT}
+      RTSP_USER: ${RTSP_USER:-}
+      # If RTSP_PASSWORD is empty, reuse ONVIF_PASSWORD from .env
+      # for the actual drone, use RTSP_PASSWORD from .env. ONVIF_PASSWORD is used for the discovery
+      # of my live home camera for testing purposes.
+      RTSP_PASSWORD: ${RTSP_PASSWORD:-${ONVIF_PASSWORD:-}}
+      RTSP_ALLOW_EMPTY_PASSWORD: ${RTSP_ALLOW_EMPTY_PASSWORD:-0}
+      RTSP_OUTPUT: ${RTSP_OUTPUT:-rtsp://127.0.0.1:8554/drone}
+      BITRATE: ${BITRATE:-2500k}
+      MAXRATE: ${MAXRATE:-2500k}
+      BUFSIZE: ${BUFSIZE:-5000k}
+      GOP: ${GOP:-30}
+      KEYINT_MIN: ${KEYINT_MIN:-30}
+      PRESET: ${PRESET:-veryfast}
+      SCALE_FILTER: ${SCALE_FILTER:-}
+    entrypoint: ["/bin/bash", "/run-edge.sh"]
